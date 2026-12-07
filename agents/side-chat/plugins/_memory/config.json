@@ -1,0 +1,7 @@
+{
+  "memory_recall_enabled": false,
+  "memory_memorize_enabled": false,
+  "memory_recall_delayed": true,
+  "project_memory_isolation": false,
+  "agent_memory_subdir": "side_chat"
+}

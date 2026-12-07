@@ -1,0 +1,8 @@
+{
+  "name_pattern": "*.sidechat-none.md",
+  "max_depth": 1,
+  "max_file_tokens": 200,
+  "max_file_count": 1,
+  "max_total_tokens": 200,
+  "gitignore": ""
+}

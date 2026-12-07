@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Side Chat</title>
+  <link rel="stylesheet" href="/vendor/google/google-icons.css">
+  <link rel="stylesheet" href="/index.css">
+  <style>
+    :root {
+      --color-background: #131313;
+      --color-text: #ffffff;
+      --color-text-secondary: #d4d4d4;
+      --color-primary: #737a81;
+      --color-border: #444444a8;
+      --color-input: #131313;
+      --color-background-hover: #2a2a2a;
+      --color-panel: #1a1a1a;
+      --color-error: #e72323;
+      --color-error-text: #e72323;
+      --font-family-main: Rubik, Arial, Helvetica, sans-serif;
+      --font-family-mono: "Roboto Mono", monospace;
+    }
+    body.light-mode {
+      --color-background: #fafafa;
+      --color-text: #333333;
+      --color-text-secondary: #59636b;
+      --color-primary: #384653;
+      --color-border: #bdbdbdcf;
+      --color-input: #e4e4e4;
+      --color-background-hover: #e8e8e8;
+      --color-panel: #f0f0f0;
+      --color-error: #920000;
+      --color-error-text: #920000;
+    }
+    html, body { height: 100%; margin: 0; }
+    body {
+      overflow: hidden;
+      background: var(--color-background);
+      color: var(--color-text);
+      font-family: var(--font-family-main);
+    }
+    x-icon {
+      font-family: 'Material Symbols Outlined';
+      font-weight: normal;
+      font-style: normal;
+      font-size: 24px;
+      line-height: 1;
+      letter-spacing: normal;
+      text-transform: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      direction: ltr;
+      font-feature-settings: 'liga';
+      -webkit-font-feature-settings: 'liga';
+      -webkit-font-smoothing: antialiased;
+    }
+    .side-chat-error {
+      margin: 0 0.75rem 0.5rem;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid color-mix(in srgb, var(--color-error) 45%, var(--color-border));
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--color-error) 8%, var(--color-background));
+      color: var(--color-error-text);
+      font-size: 0.74rem;
+      white-space: pre-wrap;
+    }
+  </style>
+  <link rel="stylesheet" href="/plugins/side_chat/webui/side-chat.css?v=1.2.1">
+  <script type="module">
+    import "/js/icons.js";
+    import "/plugins/side_chat/webui/picture-in-picture-store.js?v=1.2.1";
+    // The bundled Alpine build starts itself; register the store first.
+    await import("/vendor/alpine/alpine.min.js");
+  </script>
+</head>
+<body class="dark-mode">
+  <script>
+    try {
+      if (localStorage.getItem("darkMode") === "false") {
+        document.body.classList.replace("dark-mode", "light-mode");
+      }
+    } catch (_e) {}
+  </script>
+  <div x-data>
+    <template x-if="$store.sideChatPip">
+      <section class="side-chat-panel side-chat-floating"
+               x-init="$store.sideChatPip.init()"
+               aria-label="Side Chat">
+        <header class="side-chat-header">
+          <div class="side-chat-title-wrap">
+            <x-icon name="forum" aria-hidden="true"></x-icon>
+            <div class="side-chat-title">Side Chat</div>
+            <select class="side-chat-preset-select"
+                    aria-label="Model preset"
+                    title="Model preset for Side Chat"
+                    :value="$store.sideChatPip.selectedPreset"
+                    @change="$store.sideChatPip.selectPreset($event.target.value)">
+              <template x-if="!$store.sideChatPip.presetChoices.length">
+                <option :value="$store.sideChatPip.presetLabel" x-text="$store.sideChatPip.presetLabel"></option>
+              </template>
+              <template x-for="choice in $store.sideChatPip.presetChoices" :key="choice.name">
+                <option :value="choice.name" x-text="choice.name" :title="choice.label"></option>
+              </template>
+            </select>
+          </div>
+          <div class="side-chat-actions">
+            <button type="button" class="side-chat-icon-button" @click="$store.sideChatPip.newChat()" title="New chat" aria-label="New chat">
+              <x-icon name="add_comment" aria-hidden="true"></x-icon>
+              <span class="side-chat-button-label">New</span>
+            </button>
+            <button type="button" class="side-chat-icon-button" @click="$store.sideChatPip.closeWindow()" title="Close floating window" aria-label="Close floating window">
+              <x-icon name="close" aria-hidden="true"></x-icon>
+              <span class="side-chat-button-label">Close</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="side-chat-messages" id="side-chat-messages"
+             @scroll="$store.sideChatPip.onMessagesScroll($event)">
+          <template x-if="$store.sideChatPip.visibleMessages.length === 0">
+            <div class="side-chat-empty">
+              <x-icon name="chat_bubble" aria-hidden="true"></x-icon>
+              <div>Ask a quick question.</div>
+              <small>This chat stays out of your sidebar.</small>
+            </div>
+          </template>
+
+          <template x-for="message in $store.sideChatPip.visibleMessages" :key="message.no">
+            <div class="side-chat-message" :class="`side-chat-message-${message.role}`">
+              <template x-if="message.role === 'assistant'">
+                <div class="side-chat-bubble side-chat-markdown" x-html="message.html"></div>
+              </template>
+              <template x-if="message.role !== 'assistant'">
+                <div class="side-chat-bubble" x-text="message.content"></div>
+              </template>
+            </div>
+          </template>
+
+          <template x-if="$store.sideChatPip.status">
+            <div class="side-chat-status">
+              <span class="side-chat-spinner"></span>
+              <span x-text="$store.sideChatPip.status"></span>
+              <button type="button" class="side-chat-stop" @click="$store.sideChatPip.stop()">Stop</button>
+            </div>
+          </template>
+        </div>
+
+        <template x-if="$store.sideChatPip.error">
+          <div class="side-chat-error" x-text="$store.sideChatPip.error"></div>
+        </template>
+
+        <button type="button"
+                class="side-chat-jump"
+                x-show="!$store.sideChatPip.stickToBottom"
+                @click="$store.sideChatPip.jumpToLatest()"
+                title="Jump to latest"
+                aria-label="Jump to latest">
+          <x-icon name="arrow_downward" aria-hidden="true"></x-icon>
+          <span>Latest</span>
+        </button>
+
+        <footer class="side-chat-composer">
+          <textarea id="side-chat-input"
+                    x-model="$store.sideChatPip.message"
+                    @keydown="$store.sideChatPip.onComposerKeydown($event)"
+                    rows="2"
+                    placeholder="Ask a side question…"
+                    :disabled="$store.sideChatPip.sending"></textarea>
+          <button type="button"
+                  class="side-chat-send"
+                  @click="$store.sideChatPip.sendMessage()"
+                  :disabled="$store.sideChatPip.sending || !$store.sideChatPip.message.trim()"
+                  title="Send"
+                  aria-label="Send message">
+            <x-icon name="send" aria-hidden="true"></x-icon>
+            <span class="side-chat-button-label">Send</span>
+          </button>
+        </footer>
+      </section>
+    </template>
+  </div>
+</body>
+</html>

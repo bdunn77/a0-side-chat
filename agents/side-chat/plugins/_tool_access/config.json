@@ -1,0 +1,12 @@
+{
+  "mode": "custom",
+  "default": "block",
+  "mcp_default": "block",
+  "allowed": [
+    "local:response",
+    "plugin:_code_execution:code_execution_tool",
+    "plugin:_text_editor:text_editor",
+    "plugin:_search_engine:search_engine"
+  ],
+  "blocked": []
+}

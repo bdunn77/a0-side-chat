@@ -1,0 +1,27 @@
+<div x-data>
+  <button type="button"
+          class="config-button side-chat-quick-action"
+          id="side-chat-quick-action"
+          @click="window.dispatchEvent(new CustomEvent('side-chat-open'))"
+          title="Side Chat"
+          aria-label="Open Side Chat">
+    <x-icon name="forum" aria-hidden="true"></x-icon>
+    <span class="side-chat-quick-action-label">Side Chat</span>
+  </button>
+</div>
+
+<style>
+  #side-chat-quick-action.side-chat-quick-action {
+    flex-direction: column;
+    gap: 0.15rem;
+    line-height: 1.1;
+  }
+  #side-chat-quick-action .side-chat-quick-action-label {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.58rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

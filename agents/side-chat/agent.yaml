@@ -1,0 +1,3 @@
+title: Side Chat
+description: Fast ephemeral quick-chat lane. No memory recall, no persistent behavior rules, no prompt includes, minimal tools. Inherits the active chat's model preset.
+context: Lean fast lane for quick questions. Deliberately disconnected from the main agent's memory and context.

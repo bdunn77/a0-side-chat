@@ -1,0 +1,232 @@
+import { createStore } from "/js/AlpineStore.js";
+import { callJsonApi } from "/js/api.js";
+import { renderSafeMarkdown } from "/js/safe-markdown.js";
+
+const POLL_ACTIVE_MS = 350;
+const POLL_IDLE_MS = 1000;
+
+function sourceContextId() {
+  try {
+    // The floating window is opened with its source chat in the URL, so it
+    // still inherits the right preset when window.opener is unavailable.
+    const fromQuery = new URLSearchParams(window.location.search).get("source_context");
+    if (fromQuery) return fromQuery;
+    return window.opener?.getContext?.() ||
+      window.opener?.sessionStorage?.getItem("lastSelectedChat") || "";
+  } catch { return ""; }
+}
+
+const cleanText = (v) => String(v ?? "");
+const visibleLog = (i) => ["user", "response", "error"].includes(i?.type);
+
+function toMessage(item) {
+  const role = item?.type === "user" ? "user" : item?.type === "error" ? "error" : "assistant";
+  const content = cleanText(item?.content);
+  return {
+    no: Number(item?.no ?? -1),
+    role,
+    content,
+    html: role === "assistant" ? renderSafeMarkdown(content) : "",
+    timestamp: Number(item?.timestamp || 0),
+  };
+}
+
+const model = {
+  initialized: false, loading: false, sending: false,
+  context: "", sourceContext: "", logGuid: "", logVersion: 0,
+  logs: [], message: "",
+  presets: { agent_profile: "", project_name: "", model_preset: "" },
+  presetChoices: [], selectedPreset: "", presetBusy: false,
+  status: "", error: "", stickToBottom: true,
+  pollTimer: null, pollPromise: null,
+
+  init() {
+    if (this.initialized) return;
+    this.initialized = true;
+    void this.refreshSession().then(() => this.startPolling())
+      .catch((e) => this.fail(e, "Could not open Side Chat."));
+  },
+
+  fail(error, fallback) {
+    console.error("Side Chat window:", error);
+    this.error = error?.message || String(error || fallback);
+    this.status = ""; this.loading = false; this.sending = false;
+  },
+
+  get presetLabel() {
+    const parts = [];
+    if (this.presets.agent_profile) parts.push(this.presets.agent_profile);
+    const modelPreset = this.selectedPreset || this.presets.model_preset;
+    if (modelPreset) parts.push(modelPreset);
+    if (this.presets.project_name) parts.push(`project: ${this.presets.project_name}`);
+    return parts.join(" · ") || "Current chat preset";
+  },
+
+  get visibleMessages() {
+    return this.logs.filter(visibleLog).map(toMessage)
+      .filter((m) => m.content.trim() || m.role === "assistant");
+  },
+
+  async refreshSession() {
+    this.sourceContext = sourceContextId();
+    const result = await callJsonApi("/plugins/side_chat/session", { source_context: this.sourceContext });
+    this.applySession(result);
+    return result;
+  },
+
+  applySession(result) {
+    if (!result?.ok || !result?.context) throw new Error("Side Chat could not start.");
+    const changed = this.context !== result.context;
+    this.context = result.context;
+    this.presets = result.presets || this.presets;
+    if (!this.presetChoices.length) void this.loadPresets();
+    if (changed || !this.logGuid || this.logGuid !== result.log_guid) {
+      this.logs = []; this.logVersion = 0;
+    }
+    this.logGuid = result.log_guid || this.logGuid;
+    this.status = result.running ? "Working…" : "";
+    this.error = ""; this.loading = false;
+    document.title = `Side Chat — ${this.presetLabel}`;
+    if (changed) this.stickToBottom = true;
+    this.scrollToBottomSoon(changed);
+  },
+
+  async loadPresets() {
+    try {
+      const result = await callJsonApi("/plugins/side_chat/presets", { action: "list" });
+      if (result?.ok) {
+        this.presetChoices = result.presets || [];
+        this.selectedPreset = result.selected || "";
+      }
+    } catch (error) {
+      console.warn("Side Chat preset list failed:", error);
+    }
+  },
+
+  async selectPreset(name) {
+    const chosen = String(name || "").trim();
+    if (!chosen || this.presetBusy) return;
+    this.presetBusy = true;
+    try {
+      const result = await callJsonApi("/plugins/side_chat/presets", { action: "select", name: chosen });
+      if (result?.ok) {
+        this.selectedPreset = result.selected || chosen;
+        this.presets = { ...this.presets, model_preset: this.selectedPreset };
+        document.title = `Side Chat — ${this.presetLabel}`;
+      }
+    } catch (error) {
+      this.fail(error, "Could not switch the Side Chat model preset.");
+    } finally {
+      this.presetBusy = false;
+    }
+  },
+
+  async newChat() {
+    this.loading = true; this.status = ""; this.error = "";
+    try {
+      const result = await callJsonApi("/plugins/side_chat/new_chat", { source_context: sourceContextId() });
+      this.logs = []; this.logVersion = 0; this.logGuid = ""; this.stickToBottom = true;
+      this.applySession(result);
+      this.message = "";
+      this.focusComposer(); this.scrollToBottomSoon(true);
+    } catch (e) { this.fail(e, "Could not start a new Side Chat."); }
+    finally { this.loading = false; }
+  },
+
+  async sendMessage() {
+    const text = this.message.trim();
+    if (!text || this.sending) return;
+    this.sending = true; this.stickToBottom = true; this.status = "Working…"; this.error = "";
+    try {
+      // Do not block the send on an extra session round-trip; refresh only
+      // when this window has no context yet.
+      if (!this.context) await this.refreshSession();
+      await callJsonApi("/message_async", {
+        context: this.context, text,
+        message_id: `side-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      });
+      this.message = "";
+      this.scrollToBottomSoon(true); this.startPolling();
+    } catch (e) { this.fail(e, "Could not send the Side Chat message."); }
+    finally { this.sending = false; }
+  },
+
+  startPolling() { if (!this.pollTimer) this.schedulePoll(0); },
+
+  schedulePoll(delay) {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      void this.poll().finally(() => this.schedulePoll(this.status ? POLL_ACTIVE_MS : POLL_IDLE_MS));
+    }, delay);
+  },
+
+  stopPolling() { if (this.pollTimer) clearTimeout(this.pollTimer); this.pollTimer = null; },
+
+  async poll() {
+    if (!this.context || this.pollPromise) return;
+    this.pollPromise = (async () => {
+      const result = await callJsonApi("/plugins/side_chat/state", { context: this.context, log_from: this.logVersion });
+      if (!result?.ok) return;
+      if (result.stale) {
+        this.context = ""; this.logGuid = ""; this.logVersion = 0; this.logs = [];
+        await this.refreshSession(); return;
+      }
+      if (result.context !== this.context) return;
+      if (result.log_guid && this.logGuid && result.log_guid !== this.logGuid) {
+        this.logs = []; this.logVersion = 0; this.logGuid = result.log_guid; return;
+      }
+      this.logGuid = result.log_guid || this.logGuid;
+      const changed = result.logs?.some(visibleLog);
+      const prev = this.status;
+      if (Array.isArray(result.logs) && result.logs.length) this.mergeLogs(result.logs);
+      this.logVersion = Number(result.log_version ?? this.logVersion);
+      if (result.presets) this.presets = result.presets;
+      this.status = result.running ? (result.progress || "Working…") : "";
+      if (!result.running) this.error = "";
+      if (changed || prev !== this.status) this.scrollToBottomSoon();
+    })().catch((e) => {
+      console.error("Side Chat window poll failed:", e);
+      this.status = "Connection issue — retrying";
+    }).finally(() => { this.pollPromise = null; });
+    return this.pollPromise;
+  },
+
+  mergeLogs(items) {
+    const byNo = new Map(this.logs.map((i) => [Number(i.no), i]));
+    for (const i of items) if (i && Number.isFinite(Number(i.no))) byNo.set(Number(i.no), i);
+    this.logs = [...byNo.values()].sort((a, b) => Number(a.no) - Number(b.no));
+  },
+
+  async stop() {
+    if (!this.context) return;
+    try { await callJsonApi("/stop", { context: this.context }); this.status = ""; }
+    catch (e) { this.fail(e, "Could not stop Side Chat."); }
+  },
+
+  onMessagesScroll(event) {
+    const el = event?.currentTarget || event?.target;
+    if (el) this.stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
+  },
+
+  jumpToLatest() { this.stickToBottom = true; this.scrollToBottomSoon(true); },
+
+  scrollToBottomSoon(force = false) {
+    if (!force && !this.stickToBottom) return;
+    requestAnimationFrame(() => {
+      if (!this.stickToBottom) return;
+      const el = document.getElementById("side-chat-messages");
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  },
+
+  focusComposer() { requestAnimationFrame(() => document.getElementById("side-chat-input")?.focus()); },
+
+  onComposerKeydown(event) {
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void this.sendMessage(); }
+  },
+
+  closeWindow() { window.close(); },
+};
+
+export const store = createStore("sideChatPopout", model);

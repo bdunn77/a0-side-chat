@@ -1,0 +1,9 @@
+<div x-data>
+  <button type="button"
+          class="dropdown-item"
+          id="side-chat-dropdown"
+          @click="window.dispatchEvent(new CustomEvent('side-chat-open')); $store.sidebar.menuClose()">
+    <x-icon name="forum"></x-icon>
+    <span>Side Chat</span>
+  </button>
+</div>

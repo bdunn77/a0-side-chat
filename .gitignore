@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Plugin runtime state (never publish)
+state/
+.toggle-0
+.toggle-1
+data/*.json
+
+# Editor / OS noise
+.DS_Store
+.vscode/
+.idea/

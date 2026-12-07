@@ -1,0 +1,13 @@
+name: side_chat
+title: Side Chat
+description: A lightweight floating AI chat that shares the active chat's model preset and agent profile without adding chats to the sidebar.
+version: 1.2.1
+settings_sections: []
+per_project_config: false
+per_agent_config: false
+author: bdunn77
+license: MIT
+tags:
+  - ui
+  - chat
+  - workflow

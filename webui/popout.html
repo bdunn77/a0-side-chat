@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Side Chat</title>
+  <link rel="stylesheet" href="/vendor/google/google-icons.css">
+  <link rel="stylesheet" href="/index.css">
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { overflow: hidden; background: var(--color-background); color: var(--color-text); font-family: var(--font-family-main); }
+    .side-chat-panel { position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; min-width: 0; min-height: 0; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; }
+    .side-chat-panel .side-chat-resize { display: none; }
+    .side-chat-panel .side-chat-header { cursor: default; }
+    .side-chat-error { margin: 0 0.75rem 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid color-mix(in srgb, var(--color-error-text) 45%, var(--color-border)); border-radius: 7px; background: color-mix(in srgb, var(--color-error-text) 8%, var(--color-background)); color: var(--color-error-text); font-size: 0.74rem; white-space: pre-wrap; }
+  </style>
+  <link rel="stylesheet" href="/plugins/side_chat/webui/side-chat.css?v=1.2.1">
+  <script type="module">
+    import "/js/icons.js";
+    import "/plugins/side_chat/webui/popout-store.js?v=1.2.1";
+    await import("/vendor/alpine/alpine.min.js");
+  </script>
+</head>
+<body class="dark-mode">
+  <script>
+    try { if (localStorage.getItem("darkMode") === "false") document.body.classList.replace("dark-mode", "light-mode"); } catch (_e) {}
+  </script>
+  <div x-data>
+    <template x-if="$store.sideChatPopout">
+      <section class="side-chat-panel" x-init="$store.sideChatPopout.init()" aria-label="Side Chat">
+        <header class="side-chat-header">
+          <div class="side-chat-title-wrap">
+            <x-icon name="forum" aria-hidden="true"></x-icon>
+            <div class="side-chat-title">Side Chat</div>
+            <select class="side-chat-preset-select"
+                    aria-label="Model preset"
+                    title="Model preset for Side Chat"
+                    :value="$store.sideChatPopout.selectedPreset"
+                    @change="$store.sideChatPopout.selectPreset($event.target.value)">
+              <template x-if="!$store.sideChatPopout.presetChoices.length">
+                <option :value="$store.sideChatPopout.presetLabel" x-text="$store.sideChatPopout.presetLabel"></option>
+              </template>
+              <template x-for="choice in $store.sideChatPopout.presetChoices" :key="choice.name">
+                <option :value="choice.name" x-text="choice.name" :title="choice.label"></option>
+              </template>
+            </select>
+          </div>
+          <div class="side-chat-actions">
+            <button type="button" class="side-chat-icon-button" @click="$store.sideChatPopout.newChat()" title="New chat" aria-label="New chat">
+              <x-icon name="add_comment" aria-hidden="true"></x-icon>
+              <span class="side-chat-button-label">New</span>
+            </button>
+            <button type="button" class="side-chat-icon-button" @click="$store.sideChatPopout.closeWindow()" title="Close floating window" aria-label="Close floating window">
+              <x-icon name="close" aria-hidden="true"></x-icon>
+              <span class="side-chat-button-label">Close</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="side-chat-messages" id="side-chat-messages" @scroll="$store.sideChatPopout.onMessagesScroll($event)">
+          <template x-if="$store.sideChatPopout.visibleMessages.length === 0">
+            <div class="side-chat-empty">
+              <x-icon name="chat_bubble" aria-hidden="true"></x-icon>
+              <div>Ask a quick question.</div>
+              <small>This chat stays out of your sidebar.</small>
+            </div>
+          </template>
+          <template x-for="message in $store.sideChatPopout.visibleMessages" :key="message.no">
+            <div class="side-chat-message" :class="`side-chat-message-${message.role}`">
+              <template x-if="message.role === 'assistant'">
+                <div class="side-chat-bubble side-chat-markdown" x-html="message.html"></div>
+              </template>
+              <template x-if="message.role !== 'assistant'">
+                <div class="side-chat-bubble" x-text="message.content"></div>
+              </template>
+            </div>
+          </template>
+          <template x-if="$store.sideChatPopout.status">
+            <div class="side-chat-status">
+              <span class="side-chat-spinner"></span>
+              <span x-text="$store.sideChatPopout.status"></span>
+              <button type="button" class="side-chat-stop" @click="$store.sideChatPopout.stop()">Stop</button>
+            </div>
+          </template>
+        </div>
+
+        <template x-if="$store.sideChatPopout.error">
+          <div class="side-chat-error" x-text="$store.sideChatPopout.error"></div>
+        </template>
+
+        <button type="button" class="side-chat-jump" x-show="!$store.sideChatPopout.stickToBottom" @click="$store.sideChatPopout.jumpToLatest()" title="Jump to latest" aria-label="Jump to latest">
+          <x-icon name="arrow_downward" aria-hidden="true"></x-icon>
+          <span>Latest</span>
+        </button>
+
+        <footer class="side-chat-composer">
+          <textarea id="side-chat-input" x-model="$store.sideChatPopout.message" @keydown="$store.sideChatPopout.onComposerKeydown($event)" rows="2" placeholder="Ask a side question…" :disabled="$store.sideChatPopout.sending"></textarea>
+          <button type="button" class="side-chat-send" @click="$store.sideChatPopout.sendMessage()" :disabled="$store.sideChatPopout.sending || !$store.sideChatPopout.message.trim()" title="Send" aria-label="Send message">
+            <x-icon name="send" aria-hidden="true"></x-icon>
+            <span class="side-chat-button-label">Send</span>
+          </button>
+        </footer>
+      </section>
+    </template>
+  </div>
+</body>
+</html>
