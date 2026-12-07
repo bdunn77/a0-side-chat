@@ -1,46 +1,62 @@
 # Side Chat
 
-A lightweight, single-conversation AI side panel for Agent Zero.
+A second conversation surface that floats above Agent Zero, so you can ask a quick question without interrupting the chat you're working in.
 
-## What it does
+> **Why it exists:** every scratch question normally costs you your place. Open a new chat and the sidebar fills up; send it in the current one and you lose the thread. Side Chat gives you one always-available lane that shares your model — and leaves no trace.
 
-- Opens from the sidebar quick action (**Side Chat**) or the same entry in the quick-actions menu. There is no separate bottom-right floating launcher; it was removed as a duplicate entry point.
-- **There is exactly one Side Chat UI: the floating window.** There is no separate in-app "docked" panel — the floating window already has full feature parity (new chat, stop, presets, jump-to-latest, markdown) and is more convenient, so it is the only chat surface the plugin renders.
-- Inside the Agent Zero desktop app (Electron shell) it opens as a separate, always-on-top OS window: the shell turns the `a0_float=1` request into its own `BrowserWindow` instead of navigating the app view in place. Drag it to another monitor, resize it, and keep chatting in the main window.
-- In a regular desktop browser (Chrome, Edge, Brave) it opens as an always-on-top Picture-in-Picture window instead, because that is the only way a page can float above other apps there.
-- The sidebar quick action is the entry point: it opens the floating window, and focuses it again if it is already open.
-- Close the floating window to hide Side Chat; click the sidebar quick action to bring it back. If the browser blocks the pop-up, Side Chat tells you to allow pop-ups for the site — there is no silent in-app fallback. Browsers need a secure origin (HTTPS or localhost); the desktop shell does not.
-- Scrolling up pauses automatic follow. Scroll back to the bottom or click **Latest** to resume.
-- **Model presets are your own.** The panel lists and uses the presets you already saved in Agent Zero; the plugin ships none. It mirrors the active chat's preset when it opens and on each send, and you can pick a different one inside the panel if you want that lane on another model.
-- Uses an ephemeral `BACKGROUND` agent context. It is excluded from the chat sidebar and Agent Zero's chat persistence.
-- **New chat** discards the current Side Chat context and starts fresh; the old conversation is not saved.
+## What you get
 
-## The lean profile ships with the plugin
+- **A floating window, not another sidebar chat.** It sits on top of the app where you can drag it to a second monitor and keep working underneath.
+- **Your model, already configured.** It uses the presets you've saved in Agent Zero. No new API key, no separate setup.
+- **One rolling scratch conversation.** Not a chat manager. No folders, no naming, no history to clean up.
+- **Nothing persisted.** Close it and it's gone. Your `usr/chats/` stays clean and the sidebar stays short.
+- **Fast.** It runs on a deliberately lean agent profile — no memory recall, no prompt includes, no skill loading, four tools — so a quick question doesn't rebuild your whole main-agent prompt each turn.
 
-Side Chat runs on its own `side-chat` agent profile so a quick question does not rebuild your main agent's full system prompt, tool schemas, behavior rules and prompt includes.
+## Install
 
-The profile lives at `agents/side-chat/` **inside this plugin**:
+Install **Side Chat** from the Plugin Hub, or copy this folder to `usr/plugins/side_chat` and reload the page. No dependencies to install, no settings to fill in.
 
-- `agent.yaml` and `prompts/` define the short role and specialization.
-- `plugins/_memory`, `plugins/_promptinclude`, `plugins/_skills` and `plugins/_tool_access` opt out of memory recall, prompt includes and skills, and restrict tools to four.
+## Using it
 
-Agent Zero resolves `usr/agents/<profile>/` **before** plugin-shipped profiles. If you want to customize the lean lane, copy `agents/side-chat/` to `usr/agents/side-chat/` and edit your copy — your version wins and survives plugin updates. If the profile cannot be found at all, the plugin falls back to the `default` profile rather than silently running with an empty system prompt.
+Click the **Side Chat** quick action in the sidebar (or pick it from the quick-actions menu). The window opens, and clicking the action again brings it back if you closed it.
 
-## Dependencies
+| Action | How |
+|---|---|
+| Ask something | Type and press **Enter** |
+| New conversation | **New chat** — the old one is discarded, never saved |
+| Stop a reply | **Stop** |
+| Change model | The preset picker in the window header |
+| Follow new output | Scroll up to pause, click **Latest** or scroll back down to resume |
 
-- `_model_config` (bundled) for the preset list. If it is disabled, the panel still works and simply shows no preset choices.
+**Where it opens:** in the Agent Zero desktop app it becomes a real always-on-top OS window. In a normal browser it uses Picture-in-Picture, since that's the only way a page can float over other apps there. If the browser blocks it, allow pop-ups for the site — there is deliberately no hidden in-page fallback.
 
-## Data and cleanup
+## How it works
 
-- The only persistent browser state is local panel geometry/open/minimized state in `localStorage` (`sideChat.panelState`).
-- The one server-side preference — a preset you explicitly picked inside Side Chat — is stored at `usr/plugins_data/side_chat/preset.json`, deliberately **outside** the plugin directory so plugin updates and reinstalls keep it.
-- The conversation itself is process-local and never written to disk.
-- Uninstalling removes the ephemeral context and that one state file; nothing else is touched.
+| Piece | Behavior |
+|---|---|
+| Context | One ephemeral `BACKGROUND` context — excluded from the sidebar and from chat persistence |
+| Model | Inherits the active chat's preset on open and on each send; a preset you pick inside the window sticks |
+| Prompt | Lean `side-chat` profile: short role, no memory, no includes, tools limited to `response`, `code_execution_tool`, `text_editor`, `search_engine` |
+| Storage | Conversation lives in memory only; the sole saved preference is your pinned preset |
 
-## Do not add a `page-head` extension
+**The lean profile ships with the plugin** at `agents/side-chat/`. Agent Zero checks `usr/agents/side-chat/` first, so if you copy the folder there and edit it, your version wins and survives plugin updates. If the profile is somehow missing altogether, the plugin falls back to `default` rather than running with an empty prompt.
 
-This plugin deliberately ships no `extensions/webui/page-head/` file. Agent Zero's `x-component` loader can only rewrite `import X from "…"` in inline module scripts; a bare `import "…"` (the form the plugin asset pipeline can emit) throws inside the blob module, so the component never mounts and its `<div class="loading">` placeholder — 50 px plus 32 px margins — stays in the document flow. That 114 px shifts the whole app down, and because the layout is `100vh` tall the chat composer ends up below the viewport (the main chat box "disappears"). The store is created by `store.init()` in `extensions/webui/initFw_end/side-chat-launch.js`, which is all the panel needs.
+## Files it touches
+
+- `usr/plugins_data/side_chat/preset.json` — the one preset you picked inside the window. Stored outside the plugin directory so updates keep it.
+- `localStorage['sideChat.panelState']` — window size and open/minimized state.
+
+Uninstalling removes the ephemeral context and that preset file. Nothing else is created, and no existing chat is modified.
+
+## Requirements
+
+Agent Zero with the bundled `_model_config` plugin (ships with the default install). If it's disabled, Side Chat still works but shows no preset choices.
+
+## Notes
+
+- **Recovers from a stale window.** If the server restarts, an open Side Chat reports that its context is gone and starts a fresh one on the next message.
+- **No `page-head` extension, on purpose.** That extension point can leave a 114 px placeholder in the layout, which pushes the message composer below the viewport on a `100vh` layout. The panel is mounted from `initFw_end` instead.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT — see [LICENSE](LICENSE).
