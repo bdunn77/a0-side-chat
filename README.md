@@ -1,5 +1,7 @@
 # Side Chat
 
+![Side Chat demo](docs/side-chat-demo.gif)
+
 A second conversation surface that floats above Agent Zero, so you can ask a quick question without interrupting the chat you're working in.
 
 > **Why it exists:** every scratch question normally costs you your place. Open a new chat and the sidebar fills up; send it in the current one and you lose the thread. Side Chat gives you one always-available lane that shares your model — and leaves no trace.
