@@ -1,4 +1,4 @@
-import { store } from "/plugins/side_chat/webui/side-chat-store.js?v=1.2.1";
+import { store } from "/plugins/side_chat/webui/side-chat-store.js?v=1.2.4";
 
 // Side Chat is opened from the sidebar quick action (and the sidebar dropdown).
 // The former bottom-right floating launcher was removed because it duplicated

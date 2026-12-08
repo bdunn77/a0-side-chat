@@ -111,7 +111,7 @@ const model = {
     runtime.opening = true;
     let win = null;
     try {
-      const url = new URL("/plugins/side_chat/webui/popout.html?v=1.2.1", window.location.origin);
+      const url = new URL("/plugins/side_chat/webui/popout.html?v=1.2.4", window.location.origin);
       // The desktop shell turns a0_float=1 into a separate always-on-top window.
       url.searchParams.set("a0_float", "1");
       const source = currentContextId();
@@ -162,7 +162,7 @@ const model = {
     const frame = doc.createElement("iframe");
     frame.title = "Side Chat";
     frame.style.cssText = "display:block;border:0;width:100vw;height:100vh";
-    frame.src = new URL("/plugins/side_chat/webui/picture-in-picture.html?v=1.2.1", window.location.origin).href;
+    frame.src = new URL("/plugins/side_chat/webui/picture-in-picture.html?v=1.2.4", window.location.origin).href;
     doc.body.append(frame);
     pip.addEventListener("pagehide", () => {
       if (runtime.pip !== pip) return;
