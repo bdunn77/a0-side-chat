@@ -142,11 +142,46 @@ def _effective_model_preset(agent: Any) -> str:
         return ""
 
 
+def _effective_model_override(source: AgentContext) -> dict[str, Any] | None:
+    """Reproduce the source chat's *effective* model, not just its override.
+
+    ``chat_model_override`` only holds a preset the user picked explicitly in
+    that chat. When the model comes from project or profile settings the value
+    is empty, and copying it verbatim would drop Side Chat back to the default
+    provider. The effective preset is therefore resolved here and reused.
+    """
+    raw = source.get_data("chat_model_override")
+    if raw:
+        return raw
+
+    name = _effective_model_preset(source.agent0)
+    try:
+        from plugins._model_config.helpers import model_config
+    except Exception:
+        return {"preset_name": name} if name else None
+
+    # Prefer the exact resolved config: a project-scoped preset cannot be
+    # resolved by name once the project is deactivated, and a project preset
+    # may legitimately share a name with a different global one.
+    try:
+        config = model_config.get_effective_config(source.agent0)
+        preset = model_config.config_to_preset(
+            config, name or model_config.DEFAULT_PRESET_NAME
+        )
+        if preset.get("chat"):
+            return preset
+    except Exception:
+        pass
+
+    return {"preset_name": name} if name else None
+
+
 def capture_presets(source: AgentContext | None) -> dict[str, Any]:
     """Capture the settings that make Side Chat behave like the active chat.
 
     The model preset is whatever the user already has configured in their main
-    Agent Zero chat, so no preset needs to ship with the plugin.
+    Agent Zero chat, so no preset needs to ship with the plugin. The effective
+    preset is used, so project- and profile-level model choices carry over too.
     """
     if source is None:
         return {
@@ -169,7 +204,7 @@ def capture_presets(source: AgentContext | None) -> dict[str, Any]:
         "agent_profile": profile,
         "run_profile": _resolve_run_profile(),
         "project_name": str(projects.get_context_project_name(source) or ""),
-        "chat_model_override": source.get_data("chat_model_override"),
+        "chat_model_override": _effective_model_override(source),
         "model_preset": _effective_model_preset(source.agent0),
     }
 
